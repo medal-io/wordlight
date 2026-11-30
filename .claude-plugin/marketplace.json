@@ -1,0 +1,5 @@
+{
+  "name": "wordlight",
+  "owner": { "name": "medal-io" },
+  "plugins": [{ "name": "wordlight", "source": "./" }]
+}

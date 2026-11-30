@@ -1,0 +1,6 @@
+{
+  "name": "wordlight",
+  "version": "0.1.0",
+  "description": "Test mod: highlights every copy of the word you select in Claude's replies (needs the crayon mod)",
+  "types": "./types/index.d.ts"
+}
