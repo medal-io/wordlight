@@ -1,7 +1,17 @@
 # wordlight
 
 A Claude Code mod. Select a word in one of Claude's replies and every copy of
-that word in the replies is highlighted. Clear the selection to remove it.
+that word in the replies is highlighted.
+
+## Removing the highlight
+
+Clicking elsewhere or typing removes the blue selection, but **not** the
+highlight (Esc did not remove it either): Claude Code keeps reporting your last selection to mods. To remove it:
+
+- double-click a word in one of your own messages,
+- select something else (selecting another word moves the highlight to it), or
+- send your next message. Claude Code's documentation says running a command
+  does this too.
 
 ## Needs
 
@@ -17,9 +27,16 @@ that word in the replies is highlighted. Clear the selection to remove it.
 
 ## Install
 
-Install and enable crayon first, following its own instructions, at the same
-scope you will use for wordlight. Then, at the prompt of a Claude Code terminal
-session:
+Install and enable crayon first, at the same scope you will use for wordlight.
+At the prompt of a Claude Code terminal session (these two lines are from
+crayon's own instructions):
+
+```
+/plugin marketplace add jonpojonpo/cc-crayon
+/plugin install crayon@cc-crayon
+```
+
+Then install wordlight:
 
 ```
 /plugin install wordlight --marketplace medal-io/wordlight
@@ -50,8 +67,8 @@ never closed).
 
 **Known limit:** wordlight uses its own small Markdown scanner, not a full
 parser. Unusual or broken Markdown (such as unmatched `*` or `~`, or unfinished
-tags) can still look wrong while a word is selected. Clear the selection to see
-the reply as normal.
+tags) can still look wrong while a word is highlighted. Remove the highlight (see
+above) to see the reply as normal.
 
 ## Privacy
 

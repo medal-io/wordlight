@@ -18,6 +18,13 @@ export function toTerm(selected: string | undefined): string {
 
 /** Index just past the `>` ending the tag at `from`; the end if unfinished. */
 function tagEnd(text: string, from: number): number {
+  // These three may hold a ">" and end only at their own closer.
+  const opener = ['<!--', '<![CDATA[', '<?'].find(o => text.startsWith(o, from))
+  if (opener !== undefined) {
+    const close = opener === '<!--' ? '-->' : opener === '<?' ? '?>' : ']]>'
+    const at = text.indexOf(close, from + 2)
+    return at === -1 ? text.length : at + close.length
+  }
   let quote = ''
   let last = ''
   for (let i = from + 1; i < text.length; i++) {
@@ -117,6 +124,9 @@ function inline(text: string, labels: Set<string>): { skip: Range[]; code: Range
     pattern.lastIndex = at
     return pattern.exec(text)?.[0]
   }
+  /** Is the text inside these brackets the label of a link definition? */
+  const isDefined = (open: number, close: number) =>
+    close - open <= 1001 && labels.has(asLabel(text.slice(open + 1, close - 1)))
   let i = 0
   while (i < text.length) {
     const c = text[i]!
@@ -145,8 +155,15 @@ function inline(text: string, labels: Set<string>): { skip: Range[]; code: Range
       if (label !== undefined) {
         const next = text[label]
         if (next === '(') end = linkEnd(text, label)
-        else if (next === '[') end = squares.get(label) ?? text.length
-        else if (label - i <= 1000 && labels.has(asLabel(text.slice(i + 1, label - 1)))) end = label
+        else if (next === '[') {
+          const second = squares.get(label)
+          if (second === undefined) end = text.length
+          else {
+            // "[x][]" takes its label from the first brackets.
+            const isShort = second === label + 2
+            if (isDefined(isShort ? i : label, isShort ? label : second)) end = second
+          }
+        } else if (isDefined(i, label)) end = label
       }
     } else if (c === '&') {
       const entity = sticky(/&#?\w+;/y, i)
@@ -178,7 +195,9 @@ function protectedRanges(text: string): Range[] {
   const found: Range[] = []
   const labels = new Set<string>()
   const definitions = new Set<number>() // where each definition's line starts
-  const definition = /^(?: {0,3}>[ \t]?)* {0,3}(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?\[((?:\\[^]|[^\[\]\\]){1,999})\]:/gm
+  // Any mix of quote and list marks may come first. Each turn of the loop must
+  // take a mark, so the spaces before it can be split only one way.
+  const definition = /^(?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t])))*[ \t]*\[((?:\\[^]|[^\[\]\\]){1,999})\]:/gm
   for (const match of text.matchAll(definition)) {
     if (/\n[ \t>]*\n/.test(match[1]!)) continue
     labels.add(asLabel(match[1]!))
@@ -190,6 +209,7 @@ function protectedRanges(text: string): Range[] {
   let fence = ''
   let fenceDepth = 0 // how many `>` quote marks the fence sits under
   let fenceIndent = 0
+  let itemIndent = 0 // for a fence opened beside a list mark: where it starts
   let isDefinition = false
   let paragraph: Range | undefined
   const flush = () => {
@@ -210,6 +230,11 @@ function protectedRanges(text: string): Range[] {
     const body = line.slice(quotes.length)
     // A fence inside a quote ends where the quote ends.
     if (fence !== '' && depth < fenceDepth) fence = ''
+    // One opened in a list item ends at the first line left of that item.
+    // A deeper `>` is code in that fence, so then count the spaces before it.
+    const indented = depth === fenceDepth ? body : fenceDepth === 0 ? line : undefined
+    const column = indented?.search(/\S/) ?? -1
+    if (fence !== '' && column !== -1 && column < itemIndent) fence = ''
     const opening = /^(\s*(?:(?:[-*+]|\d+[.)])\s+)?)(`{3,}(?=[^`]*$)|~{3,})/.exec(body)
     if (fence !== '') {
       found.push([start, end])
@@ -227,11 +252,18 @@ function protectedRanges(text: string): Range[] {
       fence = opening[2]!
       fenceDepth = depth
       fenceIndent = opening[1]!.length
+      // Further in than 3 spaces, the mark may be plain text, so it is ignored.
+      itemIndent = /^ {0,3}(?:[-*+]|\d)/.test(opening[1]!) ? fenceIndent : 0
       found.push([start, end])
       code.push([start, end])
     } else if (body.trim() === '') {
       flush()
       isDefinition = false
+    } else if (paragraph && /^(?: {4}|\t)/.test(body) && !isDefinition) {
+      // This may continue the paragraph or be code, so leave it alone, but
+      // keep it with the paragraph: a link or code span may run through it.
+      found.push([start, end])
+      paragraph = [paragraph[0], end]
     } else if (
       // Indented code, code that starts a list item, and a link definition
       // with whatever follows it (its title may be on the next lines).
@@ -248,6 +280,8 @@ function protectedRanges(text: string): Range[] {
       const marker = /^\s*\d+[.)](?=\s)/.exec(body)?.[0]
       if (marker) found.push([end - body.length, end - body.length + marker.length])
       paragraph = [paragraph?.[0] ?? start, end]
+      // A heading is one line: what follows is not part of it.
+      if (/^ {0,3}#{1,6}(?:\s|$)/.test(body)) flush()
     }
   }
   flush()

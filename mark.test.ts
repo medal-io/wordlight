@@ -176,3 +176,59 @@ test('leaves a link definition inside a list item alone', () => {
   expect(mark('- [x]: ./port', 'port')).toBe('- [x]: ./port')
   expect(mark('- [ ] port', 'port')).toBe('- [ ] <hl>port</hl>')
 })
+
+// From the final outside review; each was checked against a real Markdown parser.
+test('reads brackets before an inline link as plain text', () => {
+  expect(mark('[x][link](/port)', 'port')).toBe('[x][link](/port)')
+  expect(mark('[x][link](/a) port', 'port')).toBe('[x][link](/a) <hl>port</hl>')
+})
+
+test('lets an indented line continue a paragraph', () => {
+  for (const text of [
+    '`code\n    mid\nport`',
+    '[click\n    mid\nmore](/port)',
+    '<hl>foo\n    mid\nport</hl>',
+  ]) expect(mark(text, 'port')).toBe(text)
+})
+
+test('still leaves indented code under a heading alone', () => {
+  expect(mark('# Title\n    port\n\nport', 'port')).toBe('# Title\n    port\n\n<hl>port</hl>')
+})
+
+test('is not fooled by > in a comment inside link text', () => {
+  for (const comment of ['<!-- a > b ] -->', '<? a > b ] ?>', '<![CDATA[ a > b ] ]]>']) {
+    const text = `[click ${comment} c](/port)`
+    expect(mark(text, 'port')).toBe(text)
+  }
+})
+
+test('ends a list item fence where the list item ends', () => {
+  const text = '- ```\n  code\n```\nport\n```'
+  expect(mark(text, 'port')).toBe(text)
+  expect(mark('- ```\n  port\n\n  port\n  ```\nport', 'port'))
+    .toBe('- ```\n  port\n\n  port\n  ```\n<hl>port</hl>')
+  expect(mark('- ```\n  code\nport', 'port')).toBe('- ```\n  code\n<hl>port</hl>')
+})
+
+test('leaves a link definition behind mixed list and quote marks alone', () => {
+  for (const text of ['- > [x]: /port', '- - [x]: /port', '> - > 1. [x]: /port'])
+    expect(mark(text, 'port')).toBe(text)
+})
+
+test('stays quick with a long run of list marks', () => {
+  const text = `${'-    '.repeat(20000)}port\n${'> -  '.repeat(20000)}port`
+  const before = performance.now()
+  mark(text, 'port')
+  expect(performance.now() - before < 500).toBe(true)
+})
+
+test('does not end a fence early after an indented list mark', () => {
+  // Four spaces in: this line is paragraph text, so no list item starts here.
+  const text = 'x\n    - ```\nport `a`'
+  expect(mark(text, 'port')).toBe(text)
+})
+
+test('keeps a list item fence open over code that starts with >', () => {
+  for (const text of ['- ```\n  > port\n  port\n  ```', '> - ```\n>   > port\n>   port\n>   ```'])
+    expect(mark(text, 'port')).toBe(text)
+})
