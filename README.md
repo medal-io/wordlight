@@ -13,6 +13,21 @@ highlight (Esc did not remove it either): Claude Code keeps reporting your last 
 - send your next message. Claude Code's documentation says running a command
   does this too.
 
+### Optional shortcut
+
+Claude Code has a `selection:clear` action with no default key. To clear both the
+selection and the highlight with <kbd>Alt+U</kbd>, add this entry to the
+`bindings` list in `~/.claude/keybindings.json` (`meta` is the Alt key). If that
+list already has a `Scroll` entry, add only the `meta+u` line to it:
+
+```json
+{ "context": "Scroll", "bindings": { "meta+u": "selection:clear" } }
+```
+
+Press it **while the selection is still visible**: after a click or typing has
+removed the selection, the key does nothing. Tested in `tmux`; your terminal or
+desktop may use Alt+U for something else. wordlight does not change your keys.
+
 ## Needs
 
 - Claude Code 2.1.332 or later (the version it was built on; mods are new and
