@@ -27,13 +27,25 @@ function tagEnd(text: string, from: number): number {
   }
   let quote = ''
   let last = ''
+  let isValue = false // inside a value written without quotes
+  let bracket = -1 // the first one passed over
+  const isElement = /[A-Za-z/]/.test(text[from + 1] ?? '')
   for (let i = from + 1; i < text.length; i++) {
     const c = text[i]!
     if (quote !== '') {
       if (c === quote) quote = ''
     } else if ((c === '"' || c === "'") && last === '=') quote = c
     else if (c === '>') return i + 1
-    if (!/\s/.test(c)) last = c
+    // A tag cannot hold these here, so this was only a "<" in the text. Hand
+    // what follows back to be read.
+    else if (isElement && (c === '<' || (!isValue && last !== '=' && (c === '[' || c === ']'))))
+      return bracket === -1 ? i : bracket
+    else if (bracket === -1 && (c === '[' || c === ']')) bracket = i
+    if (/\s/.test(c)) isValue = false
+    else {
+      isValue ||= last === '='
+      last = c
+    }
   }
   return text.length
 }
@@ -190,6 +202,13 @@ function isInside(ranges: Range[], at: number): boolean {
   return low < ranges.length && ranges[low]![0] <= at
 }
 
+/** How many columns these characters fill from the start of a line. */
+function width(start: string): number {
+  let columns = 0
+  for (const c of start) columns += c === '\t' ? 4 - (columns % 4) : 1
+  return columns
+}
+
 /** Every part of a markdown text that must not get a highlight tag. */
 function protectedRanges(text: string): Range[] {
   const found: Range[] = []
@@ -233,9 +252,11 @@ function protectedRanges(text: string): Range[] {
     // One opened in a list item ends at the first line left of that item.
     // A deeper `>` is code in that fence, so then count the spaces before it.
     const indented = depth === fenceDepth ? body : fenceDepth === 0 ? line : undefined
-    const column = indented?.search(/\S/) ?? -1
-    if (fence !== '' && column !== -1 && column < itemIndent) fence = ''
-    const opening = /^(\s*(?:(?:[-*+]|\d+[.)])\s+)?)(`{3,}(?=[^`]*$)|~{3,})/.exec(body)
+    const before = indented === undefined ? undefined : /^[ \t]*(?=\S)/.exec(indented)?.[0]
+    if (fence !== '' && before !== undefined && width(before) < itemIndent) fence = ''
+    // Further in than 3 spaces it is not taken as a fence.
+    const opening = /^( {0,3}(?:(?:[-*+]|\d+[.)])[ \t]+)?)(`{3,}(?=[^`]*$)|~{3,})/.exec(body)
+    const isDeep = width(/^[ \t]*/.exec(body)![0]) >= 4
     if (fence !== '') {
       found.push([start, end])
       code.push([start, end])
@@ -243,7 +264,7 @@ function protectedRanges(text: string): Range[] {
       const isClosing =
         closer &&
         depth === fenceDepth &&
-        closer[1]!.length <= fenceIndent + 3 &&
+        width(closer[1]!) <= fenceIndent + 3 &&
         closer[2]![0] === fence[0] &&
         closer[2]!.length >= fence.length
       if (isClosing) fence = ''
@@ -251,15 +272,14 @@ function protectedRanges(text: string): Range[] {
       flush()
       fence = opening[2]!
       fenceDepth = depth
-      fenceIndent = opening[1]!.length
-      // Further in than 3 spaces, the mark may be plain text, so it is ignored.
-      itemIndent = /^ {0,3}(?:[-*+]|\d)/.test(opening[1]!) ? fenceIndent : 0
+      fenceIndent = width(opening[1]!)
+      itemIndent = /[^ ]/.test(opening[1]!) ? fenceIndent : 0
       found.push([start, end])
       code.push([start, end])
     } else if (body.trim() === '') {
       flush()
       isDefinition = false
-    } else if (paragraph && /^(?: {4}|\t)/.test(body) && !isDefinition) {
+    } else if (paragraph && isDeep && !isDefinition) {
       // This may continue the paragraph or be code, so leave it alone, but
       // keep it with the paragraph: a link or code span may run through it.
       found.push([start, end])
@@ -269,7 +289,8 @@ function protectedRanges(text: string): Range[] {
       // with whatever follows it (its title may be on the next lines).
       isDefinition ||
       definitions.has(start) ||
-      /^(?: {4}|\t|\s*(?:[-*+]|\d+[.)])(?: {5}|\t))/.test(body)
+      isDeep ||
+      /^\s*(?:[-*+]|\d+[.)])(?: {5}|\t)/.test(body)
     ) {
       flush()
       const isIndentedCode = !isDefinition && !definitions.has(start)
@@ -277,7 +298,7 @@ function protectedRanges(text: string): Range[] {
       isDefinition ||= definitions.has(start)
       found.push([start, end])
     } else {
-      const marker = /^\s*\d+[.)](?=\s)/.exec(body)?.[0]
+      const marker = /^(?:[ \t]*(?:>|(?:[-*+]|\d+[.)])(?=\s)))+/.exec(body)?.[0]
       if (marker) found.push([end - body.length, end - body.length + marker.length])
       paragraph = [paragraph?.[0] ?? start, end]
       // A heading is one line: what follows is not part of it.

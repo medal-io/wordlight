@@ -232,3 +232,50 @@ test('keeps a list item fence open over code that starts with >', () => {
   for (const text of ['- ```\n  > port\n  port\n  ```', '> - ```\n>   > port\n>   port\n>   ```'])
     expect(mark(text, 'port')).toBe(text)
 })
+
+// From the second outside review.
+test('does not open a fence on a line that is indented code', () => {
+  for (const mark3 of ['```', '~~~']) {
+    const text = `    ${mark3}\n\n${mark3}\nport\n${mark3}`
+    expect(mark(text, 'port')).toBe(text)
+  }
+})
+
+test('is not fooled by a < in text before a link', () => {
+  for (const text of ['If i<n, see [a > b](/port)', '[a<b](url "a > port")'])
+    expect(mark(text, 'port')).toBe(text)
+  expect(mark('[a<b](/x) port', 'port')).toBe('[a<b](/x) <hl>port</hl>')
+})
+
+test('leaves the numbers of nested ordered lists alone', () => {
+  for (const text of ['- 10. port', '1. 10. port', '> - 10) port'])
+    expect(mark(text, '10')).toBe(text)
+  expect(mark('- 10. has 10', '10')).toBe('- 10. has <hl>10</hl>')
+})
+
+test('counts a tab after a list mark as reaching the next tab stop', () => {
+  const text = '-\t```\n\tcode\n\t```\n\n```\nport\n```'
+  expect(mark(text, 'port')).toBe(text)
+})
+
+test('allows brackets where a real tag may hold them', () => {
+  for (const text of ['<a href=](/port)>', '<a data=x[0] title="port">', '<!x ](/port)>'])
+    expect(mark(text, 'port')).toBe(text)
+})
+
+test('reads again from the first bracket when it was not a tag after all', () => {
+  const text = '<a href=[x\n](/port)'
+  expect(mark(text, 'port')).toBe(text)
+})
+
+// Spaces then a tab reach column 4 too, so the line is indented code.
+test('leaves code indented with spaces and a tab alone', () => {
+  for (const text of [' \tport', '  \tport', '   \tport', 'text\n\n \tport = 1'])
+    expect(mark(text, 'port')).toBe(text)
+  expect(mark('   port', 'port')).toBe('   <hl>port</hl>')
+})
+
+test('keeps a paragraph whole across a line indented with a tab', () => {
+  const text = '`a\n \tb\nport`'
+  expect(mark(text, 'port')).toBe(text)
+})
