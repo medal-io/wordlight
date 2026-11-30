@@ -1,32 +1,72 @@
 # wordlight
 
-Select a word in Claude Code (fullscreen terminal) and every copy of it in
-Claude's replies is highlighted. Ignores upper/lower case. Skips code, tags and
-web addresses. User messages and tool output are not highlighted.
+A Claude Code mod. Select a word in one of Claude's replies and every copy of
+that word in the replies is highlighted. Clear the selection to remove it.
 
-Needs the crayon mod, turned on: wordlight adds its `<hl>` tag and crayon draws it.
+## Needs
 
-Check it: `claude plugin validate .` and `claude plugin test .`
-
-Remove: `claude plugin uninstall wordlight`, or delete the folder if you copied it
-into `~/.claude/skills/`.
+- Claude Code 2.1.332 or later (the version it was built on; mods are new and
+  their API may change).
+- The fullscreen terminal view (`/tui fullscreen`). Not tried elsewhere.
+- The [crayon](https://github.com/jonpojonpo/cc-crayon) mod, installed and on.
+  wordlight adds crayon's `<hl>` tag and crayon draws it. `plugin.json` lists
+  crayon as a dependency, which also makes wordlight run before it: the other
+  way round, crayon draws the reply first and nothing is highlighted. With crayon
+  missing or disabled, Claude Code does not load wordlight; after `/crayon off`,
+  wordlight adds nothing.
 
 ## Install
 
-At the prompt of a Claude Code terminal session:
+Install and enable crayon first, following its own instructions, at the same
+scope you will use for wordlight. Then, at the prompt of a Claude Code terminal
+session:
 
 ```
 /plugin install wordlight --marketplace medal-io/wordlight
 ```
 
-Answer `y` to add the marketplace, then choose a scope.
-
-From a shell:
+Answer `y` to add the marketplace, then choose a scope. Or from a shell:
 
 ```
 claude plugin install wordlight --marketplace medal-io/wordlight
 ```
 
-This repository is private: only invited people can install it, and their
-computer needs a GitHub login for git (an SSH key, or `gh auth login` then
-`gh auth setup-git`).
+Remove it with `claude plugin uninstall wordlight`.
+
+## What it matches
+
+- One word of about 2 to 60 characters, holding at least one letter or digit.
+  Underscores, and dots, hyphens and apostrophes inside it, are part of the word
+  (`snake_case`, `mark.ts`, `wl-copy`).
+- Whole words only, ignoring letter case: `mark` does not match `mark.ts`.
+  Accents and Arabic vowel marks must match exactly. Text typed in different
+  Unicode forms, and pairs such as `ß` and `SS`, do not match each other.
+- Only Claude's replies: not your messages, command output or tool results.
+
+It leaves code, links, tags, comments, `<pre>` and `<script>` blocks, and web or
+email addresses alone. When unsure it skips the text, so some words stay
+unhighlighted (for example in indented list lines, or after a backtick that is
+never closed).
+
+**Known limit:** wordlight uses its own small Markdown scanner, not a full
+parser. Unusual or broken Markdown (such as unmatched `*` or `~`, or unfinished
+tags) can still look wrong while a word is selected. Clear the selection to see
+the reply as normal.
+
+## Privacy
+
+While it runs, wordlight reads your current mouse selection about three times a
+second. It acts only on a single word selected inside a reply, keeps it in the
+session's memory, and does not save it to disk, send it anywhere, or show it
+in the status line or a log.
+
+## Development
+
+```
+claude plugin validate .
+claude plugin test .
+```
+
+## License
+
+MIT, see [LICENSE](LICENSE).

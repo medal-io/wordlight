@@ -1,5 +1,16 @@
 {
   "name": "wordlight",
-  "owner": { "name": "medal-io" },
-  "plugins": [{ "name": "wordlight", "source": "./" }]
+  "owner": {
+    "name": "medal-io"
+  },
+  "plugins": [
+    {
+      "name": "wordlight",
+      "source": "./"
+    }
+  ],
+  "description": "wordlight: highlight every copy of the word you select in Claude Code replies",
+  "allowCrossMarketplaceDependenciesOn": [
+    "cc-crayon"
+  ]
 }

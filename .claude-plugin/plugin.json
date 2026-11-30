@@ -1,6 +1,32 @@
 {
   "name": "wordlight",
-  "version": "0.1.0",
-  "description": "Test mod: highlights every copy of the word you select in Claude's replies (needs the crayon mod)",
-  "types": "./types/index.d.ts"
+  "version": "0.2.0",
+  "description": "Select a word in a reply and every copy of it in Claude's replies is highlighted (needs the crayon mod)",
+  "author": {
+    "name": "medal-io",
+    "url": "https://github.com/medal-io"
+  },
+  "homepage": "https://github.com/medal-io/wordlight",
+  "repository": "https://github.com/medal-io/wordlight",
+  "license": "MIT",
+  "keywords": [
+    "claude-code",
+    "claude-code-mod",
+    "claude-mods",
+    "mod",
+    "function-hooks",
+    "highlight",
+    "selection",
+    "terminal"
+  ],
+  "engines": {
+    "claude-code": ">=2.1.332"
+  },
+  "types": "./types/index.d.ts",
+  "dependencies": [
+    {
+      "name": "crayon",
+      "marketplace": "cc-crayon"
+    }
+  ]
 }

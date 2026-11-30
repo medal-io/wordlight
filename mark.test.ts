@@ -23,3 +23,156 @@ test('ignores selections that are not worth highlighting', () => {
   }
   expect(toTerm('  widget ')).toBe('widget')
 })
+
+// Cases from the pre-release review: each of these must come back unchanged.
+const untouched: Array<[string, string, string]> = [
+  ["a link with brackets in its address", "[x](https://e.test/a_(x)/port)", "port"],
+  ["a link inside a table", "| [x](https://e.test/a_(b)/port) |", "port"],
+  ["a reference link definition", "[docs]: ./port/readme.md", "port"],
+  ["a reference link that points at a label", "[see][port]\n\n[port]: ./x", "port"],
+  ["double-backtick code", "``port``", "port"],
+  ["double-backtick code holding a backtick", "`` a ` port ``", "port"],
+  ["inline code over two lines", "`a\nport`", "port"],
+  ["indented code", "    port = 1", "port"],
+  ["tab-indented code", "\tport = 1", "port"],
+  ["a longer fence holding a shorter one", "````\n```\nport\n````", "port"],
+  ["a fence inside a quote", "> ```\n> port\n> ```", "port"],
+  ["a fence still streaming", "```sh\nport", "port"],
+  ["inline code still streaming", "`port", "port"],
+  ["a tag still streaming", "<a href=\"port", "port"],
+  ["a quoted > inside a tag", "<a title=\"foo > bar\">", "bar"],
+  ["text already highlighted", "<hl>port</hl>", "port"],
+  ["a www address", "www.example.test/port", "port"],
+  ["an email address", "me@port.test", "port"],
+  ["an HTML entity", "a &amp; b", "amp"],
+  ["an ordered list number", "10. first", "10"],
+  ["an accent written as a separate mark", "café", "cafe"],
+  ["an Arabic word with a vowel mark", "كتبَ", "كتب"],
+]
+
+for (const [name, text, term] of untouched) {
+  test(`leaves ${name} alone`, () => {
+    expect(mark(text, term)).toBe(text)
+  })
+}
+
+test("still marks prose around protected parts", () => {
+  expect(mark("port `port` port", "port")).toBe("<hl>port</hl> `port` <hl>port</hl>")
+  expect(mark("```\nx\n```\nport", "port")).toBe("```\nx\n```\n<hl>port</hl>")
+  expect(mark("a < b, then port", "port")).toBe("a < b, then <hl>port</hl>")
+  expect(mark("- port\n1. port\n| port |", "port")).toBe("- <hl>port</hl>\n1. <hl>port</hl>\n| <hl>port</hl> |")
+  expect(mark("a stray ` mark\n\nport", "port")).toBe("a stray ` mark\n\n<hl>port</hl>")
+  expect(mark("\\` port", "port")).toBe("\\` <hl>port</hl>")
+})
+
+test("accepts one word only and trims punctuation around it", () => {
+  expect(toTerm("mark.ts,")).toBe("mark.ts")
+  expect(toTerm("(wl-copy)")).toBe("wl-copy")
+  for (const bad of ["two words", "a*b", "[x](y)", "a|b", "pass:word@host"]) {
+    expect(toTerm(bad)).toBe("")
+  }
+})
+
+// Cases from the second review.
+const alsoUntouched: Array<[string, string, string]> = [
+  ["code that starts a list item", "-     port", "port"],
+  ["a link title on its own line", "[x]: /url\n  \"port\"", "port"],
+  ["a script element", "<script>port()</script>", "port"],
+  ["a pre element with a blank line", "<pre>\n\nport\n</pre>", "port"],
+]
+
+for (const [name, text, term] of alsoUntouched) {
+  test(`leaves ${name} alone`, () => {
+    expect(mark(text, term)).toBe(text)
+  })
+}
+
+test("stays quick on a very long unfinished tag", () => {
+  const text = "<a=" + "\"\"=".repeat(40000) + "port"
+  const before = performance.now()
+  mark(text, "port")
+  expect(performance.now() - before < 500).toBe(true)
+})
+
+const heavy: Array<[string, string]> = [
+  ["many open square brackets", "[".repeat(40000)],
+  ["a long run with no spaces", "a".repeat(60000)],
+  ["a long dotted run", "a.".repeat(40000)],
+  ["many open angle brackets", "<a".repeat(40000)],
+  ["many backtick runs", "` `` ".repeat(10000)],
+]
+
+for (const [name, text] of heavy) {
+  test(`stays quick on ${name}`, () => {
+    const before = performance.now()
+    mark(`${text} port`, "port")
+    expect(performance.now() - before < 500).toBe(true)
+  })
+}
+
+// Cases from the third review.
+const third: Array<[string, string, string]> = [
+  ["a fence line indented too far to close it", "```\n    ```\nport\n```", "port"],
+  ["a quoted fence line inside a plain fence", "```\n> ```\nport\n```", "port"],
+  ["a bracket in a link title", "[click](https://a.test \"a) port\")", "port"],
+  ["an address in angle brackets", "[click](<)>port)", "port"],
+  ["a code bracket closing a link label", "[a `]` b](/port)", "port"],
+  ["a code bracket opening a link label", "[`[` a](/port)", "port"],
+  ["a reference label over two lines", "[foo\nport]\n\n[foo port]: /x", "port"],
+  ["a reference label with extra spaces", "[foo  port]\n\n[foo port]: /x", "port"],
+  ["a definition label over two lines", "[foo\nport]: /x", "port"],
+  ["a comment with a blank line", "<!-- note\n\nport -->", "port"],
+  ["a CDATA block with a blank line", "<![CDATA[\n\nport\n]]>", "port"],
+  ["a highlight holding a short closing tag", "<mark>a </> port</mark>", "port"],
+  ["a highlight tag in capitals", "<HL>port</HL>", "port"],
+  ["stars inside a word", "foo*port*bar", "port"],
+  ["the start of a dotted name", "mark.ts", "mark"],
+  ["the start of a word with an apostrophe", "don\x27t", "don"],
+  ["the end of a hyphenated word", "wl-copy", "copy"],
+]
+
+for (const [name, text, term] of third) {
+  test(`leaves ${name} alone`, () => {
+    expect(mark(text, term)).toBe(text)
+  })
+}
+
+test("marks a word before final punctuation", () => {
+  expect(mark("port. port- \x27port\x27", "port")).toBe("<hl>port</hl>. <hl>port</hl>- \x27<hl>port</hl>\x27")
+})
+
+test("is not misled by tags written as code", () => {
+  expect(mark("`a <pre>`\n\nport", "port")).toBe("`a <pre>`\n\n<hl>port</hl>")
+  expect(mark("```\n<!--\n```\nport", "port")).toBe("```\n<!--\n```\n<hl>port</hl>")
+})
+
+test("ends a quoted fence where the quote ends", () => {
+  expect(mark("> ```\n> x\n\nport", "port")).toBe("> ```\n> x\n\n<hl>port</hl>")
+})
+
+test("matches letters that differ only by case form", () => {
+  expect(mark("ΟΣΑ", "οςα")).toBe("<hl>ΟΣΑ</hl>")
+})
+
+test("does not accept underscores alone", () => {
+  expect(toTerm("___")).toBe("")
+})
+
+test("stays quick with very many tags and matches", () => {
+  const text = "<a> ".repeat(30000) + "port ".repeat(30000)
+  const before = performance.now()
+  mark(text, "port")
+  expect(performance.now() - before < 500).toBe(true)
+})
+
+// Found by comparing with a real Markdown parser.
+test('leaves a word right after a backslash alone', () => {
+  expect(mark('a\\port', 'port')).toBe('a\\port')
+  expect(mark('a\\\\ port', 'port')).toBe('a\\\\ <hl>port</hl>')
+})
+
+test('leaves a link definition inside a list item alone', () => {
+  expect(mark('1. [x]: port', 'port')).toBe('1. [x]: port')
+  expect(mark('- [x]: ./port', 'port')).toBe('- [x]: ./port')
+  expect(mark('- [ ] port', 'port')).toBe('- [ ] <hl>port</hl>')
+})
